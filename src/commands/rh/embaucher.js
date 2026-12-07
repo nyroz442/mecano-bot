@@ -128,7 +128,9 @@ module.exports = {
             ],
           }] : []),
           // Rôles haut gradés avec accès aux tickets employés
-          ...(config.accesSalonsEmployes || []).map(roleId => ({
+          ...(config.accesSalonsEmployes || [])
+            .filter(roleId => interaction.guild.roles.cache.has(roleId))
+            .map(roleId => ({
             id: roleId,
             allow: [
               PermissionsBitField.Flags.ViewChannel,
