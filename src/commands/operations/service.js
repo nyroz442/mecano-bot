@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { erreur } = require('../../utils/embeds');
-const { estEmploye } = require('../../utils/permissions');
+const { estEmploye, estRH } = require('../../utils/permissions');
 const { ajouterTemps, formatDuree } = require('../../utils/heures');
 const config = require('../../config');
 
