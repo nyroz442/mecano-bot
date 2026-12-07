@@ -12,7 +12,7 @@ module.exports = {
   sessions,
   data: new SlashCommandBuilder()
     .setName('service')
-    .setDescription('Gérer votre service chez Mécano')
+    .setDescription('Gérer votre service chez M�cano')
     .addSubcommand(sub =>
       sub.setName('prise')
         .setDescription('🟢 Prendre son service')
@@ -32,12 +32,23 @@ module.exports = {
         .addStringOption(opt =>
           opt.setName('bilan')
             .setDescription('Bilan rapide du service (optionnel)')
+            .setRequired(false)))
+    .addSubcommand(sub =>
+      sub.setName('stop')
+        .setDescription('🛑 Forcer la fin de service d\'un employé (Haut gradé)')
+        .addUserOption(opt =>
+          opt.setName('employe')
+            .setDescription('L\'employé dont vous voulez stopper le service')
+            .setRequired(true))
+        .addStringOption(opt =>
+          opt.setName('raison')
+            .setDescription('Raison du stop forcé')
             .setRequired(false))),
 
   async execute(interaction) {
     if (!estEmploye(interaction.member)) {
       return interaction.reply({
-        embeds: [erreur('Accès refusé', 'Vous devez être employé Mécano pour utiliser cette commande.')],
+        embeds: [erreur('Accès refusé', 'Vous devez être employé M�cano pour utiliser cette commande.')],
         ephemeral: true,
       });
     }
@@ -80,7 +91,7 @@ module.exports = {
 
       const embed = new EmbedBuilder()
         .setColor(config.couleurs.succes)
-        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setAuthor({ name: `${config.emoji.custom} M�cano — Service` })
         .setTitle('🟢 Prise de service')
         .setThumbnail(interaction.user.displayAvatarURL())
         .addFields(
@@ -91,7 +102,7 @@ module.exports = {
           { name: '📋 Statut',         value: '🟢 En service',            inline: true },
         )
         .setTimestamp()
-        .setFooter({ text: 'Mécano | Bon courage !' });
+        .setFooter({ text: 'M�cano Corp. | Bon courage !' });
 
       await interaction.reply({ embeds: [embed] });
 
@@ -129,7 +140,7 @@ module.exports = {
 
       const embed = new EmbedBuilder()
         .setColor(config.couleurs.alerte)
-        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setAuthor({ name: `${config.emoji.custom} M�cano — Service` })
         .setTitle('🟡 Pause en cours')
         .setThumbnail(interaction.user.displayAvatarURL())
         .addFields(
@@ -142,7 +153,7 @@ module.exports = {
           { name: '📋 Statut',              value: '🟡 En pause',              inline: true },
         )
         .setTimestamp()
-        .setFooter({ text: 'Mécano | Bonne pause !' });
+        .setFooter({ text: 'M�cano Corp. | Bonne pause !' });
 
       await interaction.reply({ embeds: [embed] });
 
@@ -179,7 +190,7 @@ module.exports = {
 
       const embed = new EmbedBuilder()
         .setColor(config.couleurs.info)
-        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setAuthor({ name: `${config.emoji.custom} M�cano — Service` })
         .setTitle('🔵 Reprise de service')
         .setThumbnail(interaction.user.displayAvatarURL())
         .addFields(
@@ -193,7 +204,7 @@ module.exports = {
           { name: '📋 Statut',              value: '🟢 En service',            inline: true },
         )
         .setTimestamp()
-        .setFooter({ text: 'Mécano | Bon retour !' });
+        .setFooter({ text: 'M�cano Corp. | Bon retour !' });
 
       await interaction.reply({ embeds: [embed] });
 
@@ -226,7 +237,7 @@ module.exports = {
 
       const embed = new EmbedBuilder()
         .setColor(config.couleurs.erreur)
-        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setAuthor({ name: `${config.emoji.custom} M�cano — Service` })
         .setTitle('🔴 Fin de service')
         .setThumbnail(interaction.user.displayAvatarURL())
         .addFields(
@@ -241,12 +252,71 @@ module.exports = {
           { name: '📋 Bilan',                value: bilan },
         )
         .setTimestamp()
-        .setFooter({ text: 'Mécano | Merci pour votre travail !' });
+        .setFooter({ text: 'M�cano Corp. | Merci pour votre travail !' });
 
       // ── Sauvegarde automatique des heures dans le fichier JSON
       ajouterTemps(userId, interaction.user.username, session.grade, dureeActive);
 
       sessions.delete(userId);
+
+      await interaction.reply({ embeds: [embed] });
+
+      const logSalon = interaction.guild.channels.cache.get(config.salons.logs);
+      if (logSalon) await logSalon.send({ embeds: [embed] });
+    }
+
+    // ──────────────────────────────────────────────
+    // 🛑 STOP FORCÉ (haut gradé)
+    // ──────────────────────────────────────────────
+    else if (sub === 'stop') {
+      if (!estRH(interaction.member)) {
+        return interaction.reply({
+          embeds: [erreur('Accès refusé', 'Seuls les RH/Direction peuvent forcer la fin de service d\'un employé.')],
+          ephemeral: true,
+        });
+      }
+
+      const cible = interaction.options.getMember('employe');
+      const raison = interaction.options.getString('raison') || 'Arrêt forcé par la direction';
+      const cibleId = cible.id;
+      const session = sessions.get(cibleId);
+
+      if (!session) {
+        return interaction.reply({
+          embeds: [erreur('Pas en service', `${cible} n'a pas de service actif en ce moment.`)],
+          ephemeral: true,
+        });
+      }
+
+      // Clôture de la pause si en cours
+      if (session.enPause) {
+        session.totalPause += now - session.pauseAt;
+      }
+
+      const dureeTotal = now - session.debutAt;
+      const dureeActive = dureeTotal - session.totalPause;
+
+      ajouterTemps(cibleId, cible.user.username, session.grade, dureeActive);
+      sessions.delete(cibleId);
+
+      const embed = new EmbedBuilder()
+        .setColor(config.couleurs.erreur)
+        .setAuthor({ name: `${config.emoji.custom} M�cano — Service` })
+        .setTitle('🛑 Service terminé par la direction')
+        .setThumbnail(cible.user.displayAvatarURL())
+        .addFields(
+          { name: '👤 Employé',           value: `${cible}`,                                           inline: true },
+          { name: '🏅 Grade',              value: session.grade,                                        inline: true },
+          { name: '💼 Poste',              value: session.poste,                                        inline: true },
+          { name: '🕒 Début de service',   value: `<t:${Math.floor(session.debutAt / 1000)}:t>`,        inline: true },
+          { name: '🏁 Fin forcée',         value: `<t:${nowTs}:t>`,                                     inline: true },
+          { name: '⏱️ Durée totale',       value: formatDuree(dureeTotal),                              inline: true },
+          { name: '💪 Temps actif',        value: formatDuree(dureeActive),                             inline: true },
+          { name: '👮 Stoppé par',         value: `${interaction.member}`,                              inline: true },
+          { name: '📝 Raison',             value: raison },
+        )
+        .setTimestamp()
+        .setFooter({ text: 'M�cano Corp. | Direction' });
 
       await interaction.reply({ embeds: [embed] });
 
