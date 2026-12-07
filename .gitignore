@@ -1,0 +1,5 @@
+node_modules/ 
+discloud/logs/ 
+scripts/ 
+.env 
+.env.example 

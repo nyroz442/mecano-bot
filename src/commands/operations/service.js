@@ -1,0 +1,257 @@
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { erreur } = require('../../utils/embeds');
+const { estEmploye } = require('../../utils/permissions');
+const { ajouterTemps, formatDuree } = require('../../utils/heures');
+const config = require('../../config');
+
+// Stockage en mémoire des sessions actives
+// Structure : Map<userId, { debutAt, pauseAt, totalPause, enPause, grade, poste }>
+const sessions = new Map();
+
+module.exports = {
+  sessions,
+  data: new SlashCommandBuilder()
+    .setName('service')
+    .setDescription('Gérer votre service chez Mécano')
+    .addSubcommand(sub =>
+      sub.setName('prise')
+        .setDescription('🟢 Prendre son service')
+        .addStringOption(opt =>
+          opt.setName('poste')
+            .setDescription('Poste occupé ce service (ex: Livreur, Mécanicien…)')
+            .setRequired(false)))
+    .addSubcommand(sub =>
+      sub.setName('pause')
+        .setDescription('🟡 Prendre une pause'))
+    .addSubcommand(sub =>
+      sub.setName('reprise')
+        .setDescription('🔵 Reprendre le service après une pause'))
+    .addSubcommand(sub =>
+      sub.setName('fin')
+        .setDescription('🔴 Terminer son service')
+        .addStringOption(opt =>
+          opt.setName('bilan')
+            .setDescription('Bilan rapide du service (optionnel)')
+            .setRequired(false))),
+
+  async execute(interaction) {
+    if (!estEmploye(interaction.member)) {
+      return interaction.reply({
+        embeds: [erreur('Accès refusé', 'Vous devez être employé Mécano pour utiliser cette commande.')],
+        ephemeral: true,
+      });
+    }
+
+    const sub = interaction.options.getSubcommand();
+    const userId = interaction.user.id;
+    const now = Date.now();
+    const nowTs = Math.floor(now / 1000);
+
+    // ──────────────────────────────────────────────
+    // 🟢 PRISE DE SERVICE
+    // ──────────────────────────────────────────────
+    if (sub === 'prise') {
+      if (sessions.has(userId)) {
+        return interaction.reply({
+          embeds: [erreur('Déjà en service', 'Vous avez déjà une prise de service active. Faites `/service fin` avant d\'en commencer une nouvelle.')],
+          ephemeral: true,
+        });
+      }
+
+      const poste = interaction.options.getString('poste') || 'Non précisé';
+
+      // Détection automatique du grade depuis les rôles Discord
+      let grade = 'Non défini';
+      for (const g of [...config.grades].reverse()) {
+        if (g.roleId && interaction.member.roles.cache.has(g.roleId)) {
+          grade = g.nom;
+          break;
+        }
+      }
+
+      sessions.set(userId, {
+        debutAt: now,
+        pauseAt: null,
+        totalPause: 0,
+        enPause: false,
+        grade,
+        poste,
+      });
+
+      const embed = new EmbedBuilder()
+        .setColor(config.couleurs.succes)
+        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setTitle('🟢 Prise de service')
+        .setThumbnail(interaction.user.displayAvatarURL())
+        .addFields(
+          { name: '👤 Employé',       value: `${interaction.member}`,   inline: true },
+          { name: '🏅 Grade',          value: grade,                     inline: true },
+          { name: '💼 Poste',          value: poste,                     inline: true },
+          { name: '🕒 Heure de début', value: `<t:${nowTs}:t>`,          inline: true },
+          { name: '📋 Statut',         value: '🟢 En service',            inline: true },
+        )
+        .setTimestamp()
+        .setFooter({ text: 'Mécano | Bon courage !' });
+
+      await interaction.reply({ embeds: [embed] });
+
+      const logSalon = interaction.guild.channels.cache.get(config.salons.logs);
+      if (logSalon) await logSalon.send({ embeds: [embed] });
+
+      // Envoi dans le salon services
+      const servicesSalon = interaction.guild.channels.cache.get(config.salons.services);
+      if (servicesSalon) await servicesSalon.send({ embeds: [embed] });
+    }
+
+    // ──────────────────────────────────────────────
+    // 🟡 PAUSE
+    // ──────────────────────────────────────────────
+    else if (sub === 'pause') {
+      const session = sessions.get(userId);
+
+      if (!session) {
+        return interaction.reply({
+          embeds: [erreur('Pas en service', 'Vous n\'avez pas de prise de service active. Faites `/service prise` d\'abord.')],
+          ephemeral: true,
+        });
+      }
+      if (session.enPause) {
+        return interaction.reply({
+          embeds: [erreur('Déjà en pause', 'Vous êtes déjà en pause. Faites `/service reprise` pour reprendre.')],
+          ephemeral: true,
+        });
+      }
+
+      session.pauseAt = now;
+      session.enPause = true;
+
+      const dureeService = formatDuree(now - session.debutAt - session.totalPause);
+
+      const embed = new EmbedBuilder()
+        .setColor(config.couleurs.alerte)
+        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setTitle('🟡 Pause en cours')
+        .setThumbnail(interaction.user.displayAvatarURL())
+        .addFields(
+          { name: '👤 Employé',            value: `${interaction.member}`,  inline: true },
+          { name: '🏅 Grade',               value: session.grade,            inline: true },
+          { name: '💼 Poste',               value: session.poste,            inline: true },
+          { name: '🕒 Début de service',    value: `<t:${Math.floor(session.debutAt / 1000)}:t>`, inline: true },
+          { name: '⏸️ Début de pause',      value: `<t:${nowTs}:t>`,          inline: true },
+          { name: '⏱️ Temps en service',    value: dureeService,              inline: true },
+          { name: '📋 Statut',              value: '🟡 En pause',              inline: true },
+        )
+        .setTimestamp()
+        .setFooter({ text: 'Mécano | Bonne pause !' });
+
+      await interaction.reply({ embeds: [embed] });
+
+      const logSalon = interaction.guild.channels.cache.get(config.salons.logs);
+      if (logSalon) await logSalon.send({ embeds: [embed] });
+    }
+
+    // ──────────────────────────────────────────────
+    // 🔵 REPRISE
+    // ──────────────────────────────────────────────
+    else if (sub === 'reprise') {
+      const session = sessions.get(userId);
+
+      if (!session) {
+        return interaction.reply({
+          embeds: [erreur('Pas en service', 'Vous n\'avez pas de prise de service active.')],
+          ephemeral: true,
+        });
+      }
+      if (!session.enPause) {
+        return interaction.reply({
+          embeds: [erreur('Pas en pause', 'Vous n\'êtes pas en pause actuellement.')],
+          ephemeral: true,
+        });
+      }
+
+      const dureePause = now - session.pauseAt;
+      session.totalPause += dureePause;
+      session.enPause = false;
+      session.pauseAt = null;
+
+      const dureeService = formatDuree(now - session.debutAt - session.totalPause);
+      const dureePauseFormatee = formatDuree(dureePause);
+
+      const embed = new EmbedBuilder()
+        .setColor(config.couleurs.info)
+        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setTitle('🔵 Reprise de service')
+        .setThumbnail(interaction.user.displayAvatarURL())
+        .addFields(
+          { name: '👤 Employé',            value: `${interaction.member}`,  inline: true },
+          { name: '🏅 Grade',               value: session.grade,            inline: true },
+          { name: '💼 Poste',               value: session.poste,            inline: true },
+          { name: '🕒 Début de service',    value: `<t:${Math.floor(session.debutAt / 1000)}:t>`, inline: true },
+          { name: '▶️ Reprise à',           value: `<t:${nowTs}:t>`,          inline: true },
+          { name: '☕ Durée de la pause',   value: dureePauseFormatee,        inline: true },
+          { name: '⏱️ Temps actif',         value: dureeService,              inline: true },
+          { name: '📋 Statut',              value: '🟢 En service',            inline: true },
+        )
+        .setTimestamp()
+        .setFooter({ text: 'Mécano | Bon retour !' });
+
+      await interaction.reply({ embeds: [embed] });
+
+      const logSalon = interaction.guild.channels.cache.get(config.salons.logs);
+      if (logSalon) await logSalon.send({ embeds: [embed] });
+    }
+
+    // ──────────────────────────────────────────────
+    // 🔴 FIN DE SERVICE
+    // ──────────────────────────────────────────────
+    else if (sub === 'fin') {
+      const session = sessions.get(userId);
+
+      if (!session) {
+        return interaction.reply({
+          embeds: [erreur('Pas en service', 'Vous n\'avez pas de prise de service active.')],
+          ephemeral: true,
+        });
+      }
+
+      // Si encore en pause au moment de fin, on clôture la pause
+      if (session.enPause) {
+        session.totalPause += now - session.pauseAt;
+      }
+
+      const bilan = interaction.options.getString('bilan') || 'Aucun bilan renseigné';
+      const dureeTotal = now - session.debutAt;
+      const dureePauseTotal = session.totalPause;
+      const dureeActive = dureeTotal - dureePauseTotal;
+
+      const embed = new EmbedBuilder()
+        .setColor(config.couleurs.erreur)
+        .setAuthor({ name: `${config.emoji.custom} Mécano — Service` })
+        .setTitle('🔴 Fin de service')
+        .setThumbnail(interaction.user.displayAvatarURL())
+        .addFields(
+          { name: '👤 Employé',             value: `${interaction.member}`,                          inline: true },
+          { name: '🏅 Grade',                value: session.grade,                                    inline: true },
+          { name: '💼 Poste',                value: session.poste,                                    inline: true },
+          { name: '🕒 Début de service',     value: `<t:${Math.floor(session.debutAt / 1000)}:t>`,   inline: true },
+          { name: '🏁 Fin de service',       value: `<t:${nowTs}:t>`,                                 inline: true },
+          { name: '⏱️ Durée totale',         value: formatDuree(dureeTotal),                          inline: true },
+          { name: '💪 Temps actif',          value: formatDuree(dureeActive),                         inline: true },
+          { name: '☕ Temps de pause',       value: formatDuree(dureePauseTotal),                     inline: true },
+          { name: '📋 Bilan',                value: bilan },
+        )
+        .setTimestamp()
+        .setFooter({ text: 'Mécano | Merci pour votre travail !' });
+
+      // ── Sauvegarde automatique des heures dans le fichier JSON
+      ajouterTemps(userId, interaction.user.username, session.grade, dureeActive);
+
+      sessions.delete(userId);
+
+      await interaction.reply({ embeds: [embed] });
+
+      const logSalon = interaction.guild.channels.cache.get(config.salons.logs);
+      if (logSalon) await logSalon.send({ embeds: [embed] });
+    }
+  },
+};
