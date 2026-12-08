@@ -89,6 +89,29 @@ module.exports = {
         poste,
       });
 
+      // Message d'ouverture si c'est le premier employ√© en service
+      const etaitVide = sessions.size === 1;
+      if (etaitVide) {
+        const salonOuverture = interaction.guild.channels.cache.get('1579795714421166132');
+        if (salonOuverture) {
+          const embedOuverture = new EmbedBuilder()
+            .setColor(config.couleurs.succes)
+            .setTitle('üü¢ MÈcano est maintenant ouvert !')
+            .setDescription('Un employ√© est en service. Nous sommes disponibles pour vous aider.')
+            .setTimestamp()
+            .setFooter({ text: 'MÈcano' });
+          await salonOuverture.send({ embeds: [embedOuverture] });
+        }
+      }
+
+      // R√¥le en service / hors service
+      try {
+        const roleEnService = interaction.guild.roles.cache.get('1579797649899524217');
+        const roleHorsService = interaction.guild.roles.cache.get('1579797774780866602');
+        if (roleEnService) await interaction.member.roles.add(roleEnService);
+        if (roleHorsService) await interaction.member.roles.remove(roleHorsService);
+      } catch (e) { console.error('Erreur r√¥le service:', e); }
+
       const embed = new EmbedBuilder()
         .setColor(config.couleurs.succes)
         .setAuthor({ name: `${config.emoji.custom} MÈcano ‚Äî Service` })
@@ -102,7 +125,7 @@ module.exports = {
           { name: 'üìã Statut',         value: 'üü¢ En service',            inline: true },
         )
         .setTimestamp()
-        .setFooter({ text: 'MÈcano Corp. | Bon courage !' });
+        .setFooter({ text: 'MÈcano | Bon courage !' });
 
       await interaction.reply({ embeds: [embed] });
 
@@ -153,7 +176,7 @@ module.exports = {
           { name: 'üìã Statut',              value: 'üü° En pause',              inline: true },
         )
         .setTimestamp()
-        .setFooter({ text: 'MÈcano Corp. | Bonne pause !' });
+        .setFooter({ text: 'MÈcano | Bonne pause !' });
 
       await interaction.reply({ embeds: [embed] });
 
@@ -204,7 +227,7 @@ module.exports = {
           { name: 'üìã Statut',              value: 'üü¢ En service',            inline: true },
         )
         .setTimestamp()
-        .setFooter({ text: 'MÈcano Corp. | Bon retour !' });
+        .setFooter({ text: 'MÈcano | Bon retour !' });
 
       await interaction.reply({ embeds: [embed] });
 
@@ -252,12 +275,37 @@ module.exports = {
           { name: 'üìã Bilan',                value: bilan },
         )
         .setTimestamp()
-        .setFooter({ text: 'MÈcano Corp. | Merci pour votre travail !' });
+        .setFooter({ text: 'MÈcano | Merci pour votre travail !' });
 
       // ‚îÄ‚îÄ Sauvegarde automatique des heures dans le fichier JSON
       ajouterTemps(userId, interaction.user.username, session.grade, dureeActive);
 
       sessions.delete(userId);
+
+      // Message de fermeture si plus personne en service
+      if (sessions.size === 0) {
+        const salonOuverture = interaction.guild.channels.cache.get('1579795714421166132');
+        if (salonOuverture) {
+          const embedFermeture = new EmbedBuilder()
+            .setColor(config.couleurs.erreur)
+            .setTitle('üî¥ MÈcano est maintenant ferm√©.')
+            .setDescription('Plus aucun employ√© en service. Nous reviendrons bient√¥t !')
+            .setTimestamp()
+            .setFooter({ text: 'MÈcano' });
+          await salonOuverture.send({ embeds: [embedFermeture] });
+        }
+      }
+
+      // R√¥le en service / hors service
+      try {
+        const roleEnService = interaction.guild.roles.cache.get('1579797649899524217');
+        const roleHorsService = interaction.guild.roles.cache.get('1579797774780866602');
+        const membre = interaction.guild.members.cache.get(userId);
+        if (membre) {
+          if (roleEnService) await membre.roles.remove(roleEnService);
+          if (roleHorsService) await membre.roles.add(roleHorsService);
+        }
+      } catch (e) { console.error('Erreur r√¥le service:', e); }
 
       await interaction.reply({ embeds: [embed] });
 
@@ -299,6 +347,28 @@ module.exports = {
       ajouterTemps(cibleId, cible.user.username, session.grade, dureeActive);
       sessions.delete(cibleId);
 
+      // Message de fermeture si plus personne en service
+      if (sessions.size === 0) {
+        const salonOuverture = interaction.guild.channels.cache.get('1579795714421166132');
+        if (salonOuverture) {
+          const embedFermeture = new EmbedBuilder()
+            .setColor(config.couleurs.erreur)
+            .setTitle('üî¥ MÈcano est maintenant ferm√©.')
+            .setDescription('Plus aucun employ√© en service. Nous reviendrons bient√¥t !')
+            .setTimestamp()
+            .setFooter({ text: 'MÈcano' });
+          await salonOuverture.send({ embeds: [embedFermeture] });
+        }
+      }
+
+      // R√¥le en service / hors service pour la cible
+      try {
+        const roleEnService = interaction.guild.roles.cache.get('1579797649899524217');
+        const roleHorsService = interaction.guild.roles.cache.get('1579797774780866602');
+        if (roleEnService) await cible.roles.remove(roleEnService);
+        if (roleHorsService) await cible.roles.add(roleHorsService);
+      } catch (e) { console.error('Erreur r√¥le service stop:', e); }
+
       const embed = new EmbedBuilder()
         .setColor(config.couleurs.erreur)
         .setAuthor({ name: `${config.emoji.custom} MÈcano ‚Äî Service` })
@@ -316,7 +386,7 @@ module.exports = {
           { name: 'üìù Raison',             value: raison },
         )
         .setTimestamp()
-        .setFooter({ text: 'MÈcano Corp. | Direction' });
+        .setFooter({ text: 'MÈcano | Direction' });
 
       await interaction.reply({ embeds: [embed] });
 

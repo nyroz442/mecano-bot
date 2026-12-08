@@ -6,7 +6,7 @@ const config = require('../../config');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('embaucher')
-    .setDescription('Embaucher un nouveau membre dans l\'entreprise Mécano')
+    .setDescription('Embaucher un nouveau membre dans l\'entreprise M�cano')
     .addUserOption(opt =>
       opt.setName('membre').setDescription('Le membre à embaucher').setRequired(true))
     .addStringOption(opt =>
@@ -58,14 +58,20 @@ module.exports = {
 
     const erreurs = [];
 
-    // ── 1. Donner le rôle Mécano (employé général)
+    // ── 1. Donner le rôle M�cano (employé général)
     try {
       if (config.roles.entreprise) {
         const roleEntreprise = interaction.guild.roles.cache.get(config.roles.entreprise);
         if (roleEntreprise) await membre.roles.add(roleEntreprise);
-        else erreurs.push('Rôle Mécano introuvable');
+        else erreurs.push('Rôle M�cano introuvable');
       }
-    } catch { erreurs.push('Impossible d\'attribuer le rôle Mécano'); }
+    } catch { erreurs.push('Impossible d\'attribuer le rôle M�cano'); }
+
+    // ── 1b. Donner le rôle Hors Service
+    try {
+      const roleHorsService = interaction.guild.roles.cache.get(config.roles.horsService);
+      if (roleHorsService) await membre.roles.add(roleHorsService);
+    } catch { erreurs.push('Impossible d\'attribuer le rôle Hors Service'); }
 
     // ── 2. Donner le rôle de section (Mécanicien ou Dépanneur)
     try {
@@ -95,7 +101,7 @@ module.exports = {
       const salonOptions = {
         name: nomSalon,
         type: ChannelType.GuildText,
-        topic: `Salon personnel de ${membre.user.username} — Mécano`,
+        topic: `Salon personnel de ${membre.user.username} — M�cano Corp.`,
         permissionOverwrites: [
           // @everyone ne voit pas le salon
           {
@@ -153,7 +159,7 @@ module.exports = {
         ? '`/custom ajouter`'
         : '`/depannage ajouter`';
       await salonCree.send({
-        content: `Bienvenue ${membre} dans l'équipe **Mécano** ! 🎉\nCe salon est ton espace personnel. Tu peux y soumettre tes ${section === 'mecanicien' ? 'customs' : 'dépannages'} avec ${cmdSuivi} et suivre ton activité.`,
+        content: `Bienvenue ${membre} dans l'équipe **M�cano** ! 🎉\nCe salon est ton espace personnel. Tu peux y soumettre tes ${section === 'mecanicien' ? 'customs' : 'dépannages'} avec ${cmdSuivi} et suivre ton activité.`,
       });
 
     } catch (err) {
@@ -164,7 +170,7 @@ module.exports = {
     // ── 5. Embed de confirmation
     const embed = new EmbedBuilder()
       .setColor(config.couleurs.succes)
-      .setAuthor({ name: `${config.emoji.custom} Mécano — RH` })
+      .setAuthor({ name: `${config.emoji.custom} M�cano — RH` })
       .setTitle(`${config.emoji.employe} Nouvelle Embauche`)
       .setThumbnail(membre.user.displayAvatarURL())
       .addFields(
@@ -179,7 +185,7 @@ module.exports = {
         ...(erreurs.length > 0 ? [{ name: '⚠️ Avertissements', value: erreurs.join('\n') }] : []),
       )
       .setTimestamp()
-      .setFooter({ text: 'Mécano | Bienvenue dans l\'équipe !' });
+      .setFooter({ text: 'M�cano Corp. | Bienvenue dans l\'équipe !' });
 
     await interaction.editReply({ embeds: [embed] });
 

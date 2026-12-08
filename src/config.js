@@ -85,6 +85,7 @@ module.exports = {
     mecanicien:       process.env.ROLE_MECANICIEN,
     depanneur:        process.env.ROLE_DEPANNEUR,
     miseAPied:        process.env.ROLE_MISE_A_PIED,
+    horsService:      process.env.ROLE_HORS_SERVICE,
   },
 
   // Rôles ayant accès aux salons personnels des employés
